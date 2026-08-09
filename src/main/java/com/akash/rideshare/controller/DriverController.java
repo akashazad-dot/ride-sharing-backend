@@ -1,4 +1,49 @@
 package com.akash.rideshare.controller;
 
+import com.akash.rideshare.common.dto.ApiResponse;
+import com.akash.rideshare.dto.response.DriverRatingResponse;
+import com.akash.rideshare.dto.response.ReviewResponse;
+import com.akash.rideshare.entity.Review;
+import com.akash.rideshare.service.DriverService;
+import lombok.RequiredArgsConstructor;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/drivers")
+@RequiredArgsConstructor
 public class DriverController {
+    private final DriverService driverService;
+
+    @GetMapping("/{driverId}/rating")
+    public ResponseEntity<ApiResponse<DriverRatingResponse>> getDriverRating(@PathVariable UUID driverId) {
+        DriverRatingResponse response = driverService.getDriverRatingByDriverId(driverId);
+
+        ApiResponse<DriverRatingResponse> apiResponse = ApiResponse.<DriverRatingResponse>builder()
+                .success(true)
+                .message("Driver rating fetched succesfully.")
+                .data(response)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
+
+    @GetMapping("/{driverId}/reviews")
+    public ResponseEntity<ApiResponse<List<ReviewResponse>>> getDriverReview(@PathVariable UUID driverId){
+        List<ReviewResponse> response = driverService.getDriverReviews(driverId);
+
+        ApiResponse<List<ReviewResponse>> apiResponse = ApiResponse.<List<ReviewResponse>>builder()
+                .success(true)
+                .message("Driver reviews fetched successfully")
+                .data(response)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
 }
