@@ -12,6 +12,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.time.LocalDateTime;
 
@@ -51,7 +52,7 @@ public class ReviewServiceImpl implements ReviewService {
 
     private void validatePassenger(Ride ride,User passenger){
         if(!ride.getPassenger().getId().equals(passenger.getId())){
-            throw new InvalidRideStateException("Only passenger can submit a review.");
+            throw new AccessDeniedException("Only passenger can submit a review.");
         }
     }
 

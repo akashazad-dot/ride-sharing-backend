@@ -17,6 +17,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.security.access.AccessDeniedException;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -207,8 +208,7 @@ public class RideServiceImpl implements RideService {
                         ride.getDriver().getId().equals(currentUser.getId());
 
         if (!isPassenger && !isDriver) {
-
-            throw new InvalidRideStateException(
+            throw new AccessDeniedException(
                     "You are not allowed to cancel this ride."
             );
         }
