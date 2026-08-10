@@ -1,5 +1,6 @@
 package com.akash.rideshare.service;
 
+import com.akash.rideshare.dto.response.DriverDashboardResponse;
 import com.akash.rideshare.dto.response.DriverRatingResponse;
 import com.akash.rideshare.dto.response.ReviewResponse;
 
@@ -10,4 +11,6 @@ public interface DriverService {
     DriverRatingResponse getDriverRatingByDriverId(UUID driverId);
 
     List<ReviewResponse> getDriverReviews(UUID driverId);
+
+    DriverDashboardResponse getDriverDashboard(UUID driverId);
 }

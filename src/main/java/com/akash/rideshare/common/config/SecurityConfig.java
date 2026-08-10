@@ -60,6 +60,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,"/api/v1/drivers/*/reviews")
                         .hasAnyRole("PASSENGER","DRIVER")
 
+                        .requestMatchers(HttpMethod.GET,"/api/v1/drivers/*/dashboard")
+                        .hasRole("DRIVER")
+
                         .anyRequest()
                         .authenticated()
                 )

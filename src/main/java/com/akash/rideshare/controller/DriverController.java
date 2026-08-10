@@ -1,6 +1,7 @@
 package com.akash.rideshare.controller;
 
 import com.akash.rideshare.common.dto.ApiResponse;
+import com.akash.rideshare.dto.response.DriverDashboardResponse;
 import com.akash.rideshare.dto.response.DriverRatingResponse;
 import com.akash.rideshare.dto.response.ReviewResponse;
 import com.akash.rideshare.entity.Review;
@@ -27,7 +28,7 @@ public class DriverController {
 
         ApiResponse<DriverRatingResponse> apiResponse = ApiResponse.<DriverRatingResponse>builder()
                 .success(true)
-                .message("Driver rating fetched succesfully.")
+                .message("Driver rating fetched successfully.")
                 .data(response)
                 .build();
 
@@ -40,7 +41,20 @@ public class DriverController {
 
         ApiResponse<List<ReviewResponse>> apiResponse = ApiResponse.<List<ReviewResponse>>builder()
                 .success(true)
-                .message("Driver reviews fetched successfully")
+                .message("Driver reviews fetched successfully.")
+                .data(response)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
+
+    @GetMapping("/{driverId}/dashboard")
+    public ResponseEntity<ApiResponse<DriverDashboardResponse>> getDriverDashboard(@PathVariable UUID driverId){
+        DriverDashboardResponse response = driverService.getDriverDashboard(driverId);
+
+        ApiResponse<DriverDashboardResponse> apiResponse = ApiResponse.<DriverDashboardResponse>builder()
+                .success(true)
+                .message("Driver dashboard fetched successfully.")
                 .data(response)
                 .build();
 
