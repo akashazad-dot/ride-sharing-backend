@@ -8,10 +8,7 @@ import com.akash.rideshare.entity.Review;
 import com.akash.rideshare.service.DriverService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
@@ -60,4 +57,32 @@ public class DriverController {
 
         return ResponseEntity.ok(apiResponse);
     }
+
+    @PostMapping("/online")
+    public ResponseEntity<ApiResponse<Void>> goOnline(){
+        driverService.goOnline();
+
+        ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
+                .success(true)
+                .message("Driver is now online.")
+                .data(null)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+
+    }
+
+    @PostMapping("/offline")
+    public ResponseEntity<ApiResponse<Void>> goOffline(){
+        driverService.goOffline();
+
+        ApiResponse<Void> apiResponse = ApiResponse.<Void>builder()
+                .success(true)
+                .message("Driver is now offline.")
+                .data(null)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
+
 }

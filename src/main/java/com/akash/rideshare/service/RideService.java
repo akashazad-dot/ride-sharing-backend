@@ -14,6 +14,8 @@ public interface RideService {
 
     Ride acceptRide(Long rideId);
 
+    Ride arriveRide(Long rideId);
+
     Ride startRide(Long rideId);
 
     Ride completeRide(Long rideId);

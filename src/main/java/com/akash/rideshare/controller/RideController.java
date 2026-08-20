@@ -143,4 +143,19 @@ public class RideController{
 
         return ResponseEntity.ok(apiResponse);
     }
+
+    @PostMapping("/{rideId}/arrive")
+    public ResponseEntity<ApiResponse<RideResponse>> arriveRide(@PathVariable Long rideId) {
+        Ride ride = rideService.arriveRide(rideId);
+
+        RideResponse response = rideMapper.toRideResponse(ride);
+
+        ApiResponse<RideResponse> apiResponse = ApiResponse.<RideResponse>builder()
+                .success(true)
+                .message("Driver arrived at pickup location.")
+                .data(response)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
 }

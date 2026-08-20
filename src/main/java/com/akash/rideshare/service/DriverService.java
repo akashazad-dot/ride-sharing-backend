@@ -13,4 +13,10 @@ public interface DriverService {
     List<ReviewResponse> getDriverReviews(UUID driverId);
 
     DriverDashboardResponse getDriverDashboard(UUID driverId);
+
+    void goOnline();
+
+    void goOffline();
+
+
 }

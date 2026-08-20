@@ -1,32 +1,37 @@
 package com.akash.rideshare.service.impl;
 
-import com.akash.rideshare.entity.Location;
+import com.akash.rideshare.common.config.FareProperties;
 import com.akash.rideshare.entity.Ride;
+import com.akash.rideshare.service.DistanceCalculationService;
 import com.akash.rideshare.service.FareCalculationService;
+import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 
 @Service
+@RequiredArgsConstructor
 public class FareCalculationServiceImpl implements FareCalculationService {
 
-    private static final double BASE_FARE = 50.0;
-
-    private static final double PER_KM_RATE = 15.0;
+   private final FareProperties fareProperties;
+   private final DistanceCalculationService distanceCalculationService;
 
     @Override
     public BigDecimal calculateFare(Ride ride) {
 
-        double distance = getDistanceInKm(
+        double distance = distanceCalculationService.calculateDistance(
                 ride.getPickupLocation(),
                 ride.getDropLocation()
         );
 
-        double fare = BASE_FARE + (distance * PER_KM_RATE);
 
-        return BigDecimal.valueOf(fare);
+
+        BigDecimal distanceFare = fareProperties.getPerKm()
+                .multiply(BigDecimal.valueOf(distance));
+
+
+        return fareProperties.getBase()
+                .add(distanceFare);
     }
-    private Double getDistanceInKm(Location pickupLocation, Location dropLocation){
-        return 10.0;
-    }
+
 }

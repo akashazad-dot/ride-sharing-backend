@@ -12,6 +12,7 @@ import com.akash.rideshare.user.entity.User;
 import com.akash.rideshare.user.enums.Role;
 import com.akash.rideshare.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
@@ -78,7 +79,7 @@ public class DriverServiceImpl implements DriverService {
             User currentUser = getCurrentUser();
 
             if(!currentUser.getId().equals(driverId)){
-                throw new InvalidRideStateException("You are not allowed to access this dashboard.");
+                throw new AccessDeniedException("You are not allowed to access this dashboard.");
             }
 
             User driver = userRepository.findById(driverId)
@@ -114,6 +115,38 @@ public class DriverServiceImpl implements DriverService {
                     .totalReview(totalReviews)
                     .totalEarnings(totalEarning)
                     .build();
+        }
+
+        @Override
+        public void goOnline(){
+           User driver = getCurrentUser();
+
+           if(driver.getRole() != Role.DRIVER){
+               throw new AccessDeniedException("Only driver can go for online.");
+           }
+
+           if(driver.isOnline()){
+               throw new InvalidRideStateException("Driver is already online.");
+           }
+
+           driver.setOnline(true);
+           userRepository.save(driver);
+        }
+
+        @Override
+        public void goOffline(){
+            User driver = getCurrentUser();
+
+            if(driver.getRole() != Role.DRIVER){
+                throw new AccessDeniedException("Only driver can go for offline.");
+            }
+
+            if(!driver.isOnline()){
+                throw new InvalidRideStateException("Driver is already offline.");
+            }
+
+            driver.setOnline(false);
+            userRepository.save(driver);
         }
 
         public User getCurrentUser(){

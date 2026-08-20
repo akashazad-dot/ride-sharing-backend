@@ -20,6 +20,9 @@ public class Ride {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Version
+    private Long version;
+
     @ManyToOne
     @JoinColumn(name = "passenger_id",nullable = false)
     private User passenger;
@@ -75,6 +78,8 @@ public class Ride {
     private LocalDateTime bookedAt;
 
     private LocalDateTime acceptedAt;
+
+    private LocalDateTime arrivedAt;
 
     private LocalDateTime startedAt;
 

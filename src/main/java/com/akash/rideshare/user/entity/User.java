@@ -35,6 +35,10 @@ public class User {
     @Column(nullable = false)
     private Role role;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private boolean online = false;
+
     private LocalDateTime createdDate;
     private LocalDateTime updatedDate;
 

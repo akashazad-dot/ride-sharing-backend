@@ -18,6 +18,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -55,10 +56,15 @@ public class RideServiceImpl implements RideService {
         return rideRepository.findByRideStatus(RideStatus.REQUESTED);
     }
 
+    @Transactional
     @Override
     public Ride acceptRide(Long rideId) {
 
         User driver = getCurrentUser();
+
+        if(!driver.isOnline()){
+            throw new InvalidRideStateException("Driver must be online to accept a ride.");
+        }
 
         Ride ride = getRideById(rideId);
 
@@ -85,6 +91,23 @@ public class RideServiceImpl implements RideService {
     }
 
     @Override
+    public Ride arriveRide(Long rideId){
+        User driver = getCurrentUser();
+
+        Ride ride = getRideById(rideId);
+
+        validateAssignedDriver(ride,driver);
+
+        validateRideStatus(ride,RideStatus.ACCEPTED,"Only Accepted ride can be marked as ARRIVED.");
+
+        ride.setRideStatus(RideStatus.ARRIVED);
+        ride.setArrivedAt(LocalDateTime.now());
+
+        return rideRepository.save(ride);
+
+    }
+
+    @Override
     public Ride startRide(Long rideId) {
 
         User driver = getCurrentUser();
@@ -95,8 +118,8 @@ public class RideServiceImpl implements RideService {
 
         validateRideStatus(
                 ride,
-                RideStatus.ACCEPTED,
-                "Only ACCEPTED ride can be started."
+                RideStatus.ARRIVED,
+                "Only Arrived ride can be started."
         );
 
         ride.setRideStatus(RideStatus.STARTED);
@@ -192,7 +215,7 @@ public class RideServiceImpl implements RideService {
         if (ride.getDriver() == null ||
                 !ride.getDriver().getId().equals(driver.getId())) {
 
-            throw new InvalidRideStateException(
+            throw new AccessDeniedException(
                     "You are not assigned to this ride."
             );
         }

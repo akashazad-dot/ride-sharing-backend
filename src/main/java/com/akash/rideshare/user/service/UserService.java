@@ -4,12 +4,15 @@ import com.akash.rideshare.auth.dto.LoginRequest;
 import com.akash.rideshare.auth.dto.LoginResponse;
 import com.akash.rideshare.auth.dto.RegisterRequest;
 import com.akash.rideshare.common.exception.EmailAlreadyExistsException;
+import com.akash.rideshare.common.exception.InvalidRideStateException;
 import com.akash.rideshare.common.exception.UserNotFoundException;
 import com.akash.rideshare.common.security.JwtService;
 import com.akash.rideshare.user.entity.User;
 import com.akash.rideshare.user.enums.Role;
 import com.akash.rideshare.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.apache.coyote.BadRequestException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 

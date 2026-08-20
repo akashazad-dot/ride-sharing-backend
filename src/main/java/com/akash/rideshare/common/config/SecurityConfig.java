@@ -1,6 +1,7 @@
 package com.akash.rideshare.common.config;
 import com.akash.rideshare.common.security.JwtAuthenticationFilter;
 
+import com.akash.rideshare.common.security.RestAuthenticationEntryPoint;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -16,7 +17,7 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
 @RequiredArgsConstructor
 public class SecurityConfig {
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-
+    private final RestAuthenticationEntryPoint restAuthenticationEntryPoint;
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http.csrf(csrf -> csrf.disable())
@@ -63,9 +64,16 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET,"/api/v1/drivers/*/dashboard")
                         .hasRole("DRIVER")
 
+                        .requestMatchers(HttpMethod.POST,"/api/v1/rides/*/arrive")
+                        .hasRole("DRIVER")
+
                         .anyRequest()
                         .authenticated()
                 )
+                .exceptionHandling(exception -> exception
+                        .authenticationEntryPoint(restAuthenticationEntryPoint)
+                )
+
                 .sessionManagement(session ->
                         session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .addFilterBefore(jwtAuthenticationFilter,
