@@ -11,6 +11,7 @@ import com.akash.rideshare.service.DriverService;
 import com.akash.rideshare.user.entity.User;
 import com.akash.rideshare.user.enums.Role;
 import com.akash.rideshare.user.repository.UserRepository;
+import com.akash.rideshare.entity.VehicleRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -29,6 +30,7 @@ public class DriverServiceImpl implements DriverService {
         private final ReviewRepository reviewRepository;
         private final ReviewMapper reviewMapper;
         private final RideRepository rideRepository;
+        private final VehicleRepository vehicleRepository;
 
         @Override
         public DriverRatingResponse getDriverRatingByDriverId(UUID driverId) {
@@ -117,6 +119,7 @@ public class DriverServiceImpl implements DriverService {
                     .build();
         }
 
+
         @Override
         public void goOnline(){
            User driver = getCurrentUser();
@@ -128,6 +131,9 @@ public class DriverServiceImpl implements DriverService {
            if(driver.isOnline()){
                throw new InvalidRideStateException("Driver is already online.");
            }
+
+           vehicleRepository.findByDriverId(driver.getId())
+                           .orElseThrow(()-> new InvalidRideStateException("Driver must register a vehicle before going online."));
 
            driver.setOnline(true);
            userRepository.save(driver);
