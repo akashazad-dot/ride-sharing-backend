@@ -57,7 +57,7 @@ public class JwtService {
         return extractClaim(token, Claims::getExpiration);
     }
 
-    public boolean isTokenExpired(String token) {
+    public boolean isTokenExpired(String token, UserDetails userDetails) {
         return extractExpiration(token).before(new Date());
     }
 
@@ -65,7 +65,7 @@ public class JwtService {
         final String email = extractUsername(token);
 
         return email.equals(userDetails.getUsername())
-                && !isTokenExpired(token);
+                && !isTokenExpired(token, userDetails);
     }
 
 }

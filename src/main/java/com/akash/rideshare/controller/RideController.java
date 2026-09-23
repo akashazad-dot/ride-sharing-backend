@@ -1,6 +1,9 @@
 package com.akash.rideshare.controller;
 import com.akash.rideshare.common.dto.ApiResponse;
 import com.akash.rideshare.dto.response.AvailableRideResponse;
+import com.akash.rideshare.dto.response.DriverLocationResponse;
+import com.akash.rideshare.entity.DriverLocation;
+import com.akash.rideshare.mapper.DriverLocationMapper;
 import com.akash.rideshare.mapper.RideMapper;
 import com.akash.rideshare.dto.BookRideRequest;
 import com.akash.rideshare.dto.response.RideResponse;
@@ -20,13 +23,12 @@ import java.util.List;
 public class RideController{
     private final RideService rideService;
     private final RideMapper rideMapper;
-
+    private final DriverLocationMapper driverLocationMapper;
 
     @PostMapping("/book")
     public ResponseEntity<ApiResponse<RideResponse>> bookRide(@Valid @RequestBody BookRideRequest request) {
 
         Ride ride = rideService.bookRide(request);
-
         RideResponse response = rideMapper.toRideResponse(ride);
 
         ApiResponse<RideResponse> apiResponse = ApiResponse.<RideResponse>builder()
@@ -97,7 +99,7 @@ public class RideController{
         return ResponseEntity.ok(apiResponse);
     }
 
-    @PostMapping("{rideId}/cancel")
+    @PostMapping("/{rideId}/cancel")
     public ResponseEntity<ApiResponse<RideResponse>> cancelRide(@PathVariable Long rideId) {
         Ride ride=rideService.cancelRide(rideId);
         RideResponse response = rideMapper.toRideResponse(ride);
@@ -153,6 +155,21 @@ public class RideController{
         ApiResponse<RideResponse> apiResponse = ApiResponse.<RideResponse>builder()
                 .success(true)
                 .message("Driver arrived at pickup location.")
+                .data(response)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
+
+    @GetMapping("/{rideId}/driver-location")
+    public  ResponseEntity<ApiResponse<DriverLocationResponse>> getDriverLocation(@PathVariable Long rideId) {
+
+        DriverLocation driverLocation = rideService.getDriverLocation(rideId);
+        DriverLocationResponse response= driverLocationMapper.toDriverLocationResponse(driverLocation);
+
+        ApiResponse<DriverLocationResponse> apiResponse = ApiResponse.<DriverLocationResponse>builder()
+                .success(true)
+                .message("Driver location fetched successfully.")
                 .data(response)
                 .build();
 

@@ -1,8 +1,8 @@
 package com.akash.rideshare.service;
 
 import com.akash.rideshare.dto.BookRideRequest;
+import com.akash.rideshare.entity.DriverLocation;
 import com.akash.rideshare.entity.Ride;
-import com.akash.rideshare.user.entity.User;
 
 import java.util.List;
 
@@ -25,5 +25,7 @@ public interface RideService {
     List<Ride> getMyRides();
 
     List<Ride> getMyAssignedRides();
+
+    DriverLocation getDriverLocation(Long rideId);
 
 }

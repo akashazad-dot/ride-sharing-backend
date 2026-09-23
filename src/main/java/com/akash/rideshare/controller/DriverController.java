@@ -4,7 +4,6 @@ import com.akash.rideshare.common.dto.ApiResponse;
 import com.akash.rideshare.dto.response.DriverDashboardResponse;
 import com.akash.rideshare.dto.response.DriverRatingResponse;
 import com.akash.rideshare.dto.response.ReviewResponse;
-import com.akash.rideshare.entity.Review;
 import com.akash.rideshare.service.DriverService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;

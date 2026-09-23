@@ -5,10 +5,7 @@ import com.akash.rideshare.common.exception.RideAlreadyActiveException;
 import com.akash.rideshare.common.exception.RideNotFoundException;
 import com.akash.rideshare.common.exception.UserNotFoundException;
 import com.akash.rideshare.dto.BookRideRequest;
-import com.akash.rideshare.entity.PaymentStatus;
-import com.akash.rideshare.entity.Ride;
-import com.akash.rideshare.entity.RideRepository;
-import com.akash.rideshare.entity.RideStatus;
+import com.akash.rideshare.entity.*;
 import com.akash.rideshare.service.FareCalculationService;
 import com.akash.rideshare.service.RideService;
 import com.akash.rideshare.user.entity.User;
@@ -31,6 +28,7 @@ public class RideServiceImpl implements RideService {
     private final RideRepository rideRepository;
     private final UserRepository userRepository;
     private final FareCalculationService fareCalculationService;
+    private final DriverLocationRepository driverLocationRepository;
 
     @Override
     public Ride bookRide(BookRideRequest request) {
@@ -188,6 +186,25 @@ public class RideServiceImpl implements RideService {
         User driver = getCurrentUser();
 
         return rideRepository.findByDriverId(driver.getId());
+    }
+
+    @Override
+    public DriverLocation getDriverLocation(Long rideId) {
+        User passenger = getCurrentUser();
+
+        Ride ride = getRideById(rideId);
+
+        if(!ride.getPassenger().getId().equals(passenger.getId())){
+            throw new AccessDeniedException("You are not allowed to access this ride.");
+        }
+
+        if(ride.getDriver()==null){
+            throw new InvalidRideStateException("No driver has been assigned to this ride.");
+        }
+
+        return driverLocationRepository
+                .findByDriverId(ride.getDriver().getId())
+                .orElseThrow(() -> new InvalidRideStateException("Driver location not available."));
     }
 
     private Ride getRideById(Long rideId) {
