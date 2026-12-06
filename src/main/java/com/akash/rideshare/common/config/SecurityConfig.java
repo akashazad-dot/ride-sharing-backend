@@ -83,6 +83,12 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/rides/*/driver-location")
                         .hasRole("PASSENGER")
 
+                        .requestMatchers(HttpMethod.POST,"/api/v1/notifications/*/read")
+                        .hasAnyRole("PASSENGER","DRIVER","ADMIN")
+
+                        .requestMatchers(HttpMethod.GET,"/api/v1/notifications/unread-count")
+                        .hasAnyRole("PASSENGER","DRIVER","ADMIN")
+
                         .anyRequest()
                         .authenticated()
                 )

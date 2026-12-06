@@ -6,6 +6,8 @@ import com.akash.rideshare.common.exception.RideNotFoundException;
 import com.akash.rideshare.common.exception.UserNotFoundException;
 import com.akash.rideshare.dto.BookRideRequest;
 import com.akash.rideshare.entity.*;
+import com.akash.rideshare.notification.enums.NotificationType;
+import com.akash.rideshare.notification.service.NotificationService;
 import com.akash.rideshare.service.FareCalculationService;
 import com.akash.rideshare.service.RideService;
 import com.akash.rideshare.user.entity.User;
@@ -29,6 +31,7 @@ public class RideServiceImpl implements RideService {
     private final UserRepository userRepository;
     private final FareCalculationService fareCalculationService;
     private final DriverLocationRepository driverLocationRepository;
+    private final NotificationService notificationService;
 
     @Override
     public Ride bookRide(BookRideRequest request) {
@@ -46,7 +49,19 @@ public class RideServiceImpl implements RideService {
 
         Ride ride = createRide(request, passenger);
 
-        return rideRepository.save(ride);
+        Ride savedRide = rideRepository.save(ride);
+
+        if(savedRide.getDriver() != null) {
+            notificationService.createNotification(
+                    savedRide.getId(),
+                    NotificationType.RIDE_BOOKED,
+                    "New Ride Booking",
+                    "A passenger has bokked your Ride",
+                    savedRide.getDriver().getId()
+            );
+        }
+
+        return savedRide;
     }
 
     @Override
@@ -85,7 +100,17 @@ public class RideServiceImpl implements RideService {
         ride.setRideStatus(RideStatus.ACCEPTED);
         ride.setAcceptedAt(LocalDateTime.now());
 
-        return rideRepository.save(ride);
+        Ride savedRide = rideRepository.save(ride);
+
+        notificationService.createNotification(
+                savedRide.getId(),
+                NotificationType.RIDE_ACCEPTED,
+                "Ride accepted",
+                "Your ride has been accepted by a driver.",
+                savedRide.getPassenger().getId()
+        );
+
+        return savedRide;
     }
 
     @Override
@@ -101,7 +126,16 @@ public class RideServiceImpl implements RideService {
         ride.setRideStatus(RideStatus.ARRIVED);
         ride.setArrivedAt(LocalDateTime.now());
 
-        return rideRepository.save(ride);
+        Ride savedride = rideRepository.save(ride);
+        notificationService.createNotification(
+                savedride.getId(),
+                NotificationType.DRIVER_ARRIVED,
+                "Driver Arrived",
+                "Your Driver has arrived.",
+                savedride.getPassenger().getId()
+        );
+
+        return savedride;
 
     }
 
@@ -123,7 +157,17 @@ public class RideServiceImpl implements RideService {
         ride.setRideStatus(RideStatus.STARTED);
         ride.setStartedAt(LocalDateTime.now());
 
-        return rideRepository.save(ride);
+        Ride savedRide = rideRepository.save(ride);
+
+        notificationService.createNotification(
+                savedRide.getId(),
+                NotificationType.RIDE_STARTED,
+                "Ride started",
+                "Your ride has started.",
+                savedRide.getPassenger().getId()
+        );
+
+        return savedRide;
     }
 
     @Override
@@ -148,9 +192,19 @@ public class RideServiceImpl implements RideService {
         ride.setFare(fare);
         ride.setPaymentStatus(PaymentStatus.COMPLETED);
 
-        return rideRepository.save(ride);
+        Ride savedRide = rideRepository.save(ride);
+        notificationService.createNotification(
+                savedRide.getId(),
+                NotificationType.RIDE_COMPLETED,
+                "Ride completed",
+                "Your ride has completed.",
+                savedRide.getPassenger().getId()
+        );
+
+        return savedRide;
     }
 
+    @Transactional
     @Override
     public Ride cancelRide(Long rideId) {
 
@@ -168,10 +222,34 @@ public class RideServiceImpl implements RideService {
             );
         }
 
+        boolean cancelledByPassenger =
+                ride.getPassenger().getId().equals(currentUser.getId());
+
+        User notificationRecipient = cancelledByPassenger
+                ? ride.getDriver()
+                : ride.getPassenger();
+
         ride.setRideStatus(RideStatus.CANCELLED);
         ride.setCancelledAt(LocalDateTime.now());
 
-        return rideRepository.save(ride);
+        Ride savedRide = rideRepository.save(ride);
+
+        if (notificationRecipient != null) {
+
+            String message = cancelledByPassenger
+                    ? "The passenger has cancelled the ride."
+                    : "The driver has cancelled the ride.";
+
+            notificationService.createNotification(
+                    savedRide.getId(),
+                    NotificationType.RIDE_CANCELLED,
+                    "Ride Cancelled",
+                    message,
+                    notificationRecipient.getId()
+            );
+        }
+
+        return savedRide;
     }
 
     @Override
