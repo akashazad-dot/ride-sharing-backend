@@ -6,6 +6,6 @@ public enum NotificationType {
     DRIVER_ARRIVED,
     RIDE_STARTED,
     RIDE_COMPLETED,
-    RIDE_CANCELED,
-    RIDE_CANCELLED,
+    RIDE_CANCELLED
+
 }

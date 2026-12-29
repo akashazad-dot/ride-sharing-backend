@@ -3,6 +3,7 @@ package com.akash.rideshare.service.impl;
 import com.akash.rideshare.common.exception.InvalidRideStateException;
 import com.akash.rideshare.common.exception.UserNotFoundException;
 import com.akash.rideshare.dto.response.DriverDashboardResponse;
+import com.akash.rideshare.dto.response.DriverProfileResponse;
 import com.akash.rideshare.dto.response.DriverRatingResponse;
 import com.akash.rideshare.dto.response.ReviewResponse;
 import com.akash.rideshare.entity.*;
@@ -12,6 +13,7 @@ import com.akash.rideshare.user.entity.User;
 import com.akash.rideshare.user.enums.Role;
 import com.akash.rideshare.user.repository.UserRepository;
 import com.akash.rideshare.entity.VehicleRepository;
+import lombok.Builder;
 import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
@@ -31,6 +33,7 @@ public class DriverServiceImpl implements DriverService {
         private final ReviewMapper reviewMapper;
         private final RideRepository rideRepository;
         private final VehicleRepository vehicleRepository;
+
 
         @Override
         public DriverRatingResponse getDriverRatingByDriverId(UUID driverId) {
@@ -154,6 +157,38 @@ public class DriverServiceImpl implements DriverService {
             driver.setOnline(false);
             userRepository.save(driver);
         }
+
+        @Override
+        public DriverProfileResponse getDriverProfile(UUID driverId){
+            User driver = userRepository.findById(driverId).orElseThrow(()-> new UserNotFoundException("Driver not found."));
+
+            if(driver.getRole() != Role.DRIVER){
+                throw new InvalidRideStateException("Requested user is not a driver.");
+            }
+
+            Vehicle vehicle = vehicleRepository.findByDriverId(driverId).orElse(null);
+            Long completedRides = rideRepository.countByDriverIdAndRideStatus(driverId, RideStatus.COMPLETED);
+            Double avgRating = reviewRepository.findAverageRatingByDriverId(driverId);
+            Long totalReviews = reviewRepository.countByDriver_Id(driverId);
+
+            double roundedRating =(avgRating != null) ? Math.round(avgRating * 10.0) / 10.0 : 0.0;
+
+            return DriverProfileResponse.builder()
+                    .driverId(driver.getId())
+                    .fullName(driver.getFullName())
+                    .online(driver.isOnline())
+                    .memberSince(driver.getCreatedDate())
+                    .vehicleModel(vehicle!=null ? vehicle.getVehicleModel() : null)
+                    .vehicleColor(vehicle!=null ? vehicle.getVehicleColor() : null)
+                    .vehicleNumber(vehicle!=null ? vehicle.getVehicleNumber() : null)
+                    .totalSeats(vehicle!=null ? vehicle.getTotalSeats() : null)
+                    .licenseVerificationStatus(vehicle!=null ? vehicle.getVerificationStatus() : null)
+                    .completedRides(completedRides!=null ? completedRides : 0L)
+                    .averageRating(roundedRating)
+                    .totalReviews(totalReviews!= null ? totalReviews : 0L)
+                    .build();
+        }
+
 
         public User getCurrentUser(){
             Authentication authentication = SecurityContextHolder

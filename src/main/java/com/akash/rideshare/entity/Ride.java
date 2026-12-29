@@ -7,15 +7,17 @@ import lombok.Data;
 import lombok.NoArgsConstructor;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "rides")
 @Data
 @NoArgsConstructor
 @AllArgsConstructor
-
 public class Ride {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
@@ -23,67 +25,53 @@ public class Ride {
     @Version
     private Long version;
 
-    @ManyToOne
-    @JoinColumn(name = "passenger_id",nullable = false)
-    private User passenger;
-
-    @ManyToOne
-    @JoinColumn(name = "driver_id")
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "driver_id", nullable = false)
     private User driver;
 
     @Embedded
     @AttributeOverrides({
-           @AttributeOverride(
-                   name = "address",
-                   column = @Column(name = "pickup_address")
-           ),
-            @AttributeOverride(
-                    name = "latitude",
-                    column = @Column(name = "pickup_latitude")
-            ),
-
-           @AttributeOverride(
-                   name = "longitude",
-                   column = @Column(name = "pickup_longitude")
-           )
-   })
-    private Location pickupLocation;
-
+            @AttributeOverride(name = "address", column = @Column(name = "from_address", nullable = false)),
+            @AttributeOverride(name = "latitude", column = @Column(name = "from_latitude", nullable = false)),
+            @AttributeOverride(name = "longitude", column = @Column(name = "from_longitude", nullable = false))
+    })
+    private Location fromLocation;
 
     @Embedded
     @AttributeOverrides({
-            @AttributeOverride(
-                    name="address",
-                    column = @Column(name = "drop_address")
-            ),
-            @AttributeOverride(
-                    name="latitude",
-                    column = @Column(name = "drop_latitude")
-            ),
-            @AttributeOverride(
-                    name="longitude",
-                    column = @Column(name = "drop_longitude")
-            )
+            @AttributeOverride(name = "address", column = @Column(name = "to_address", nullable = false)),
+            @AttributeOverride(name = "latitude", column = @Column(name = "to_latitude", nullable = false)),
+            @AttributeOverride(name = "longitude", column = @Column(name = "to_longitude", nullable = false))
     })
-    private Location dropLocation;
+    private Location toLocation;
+
+    @Column(nullable = false)
+    private LocalDate departureDate;
+
+    @Column(nullable = false)
+    private LocalTime departureTime;
+
+    @Column(nullable = false)
+    private Integer totalSeats;
+
+    @Column(nullable = false)
+    private Integer availableSeats;
+
+    @Column(nullable = false)
+    private BigDecimal pricePerSeat;
+
+    @Column(nullable = false)
+    private Double distanceKm;
 
     @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
     private RideStatus rideStatus;
 
-    @Enumerated(EnumType.STRING)
-    private PaymentStatus paymentStatus;
-
-    private BigDecimal fare;
-
-    private LocalDateTime bookedAt;
-
-    private LocalDateTime acceptedAt;
-
-    private LocalDateTime arrivedAt;
-
+    private LocalDateTime createdAt;
     private LocalDateTime startedAt;
-
     private LocalDateTime completedAt;
-
     private LocalDateTime cancelledAt;
+
+
+
 }

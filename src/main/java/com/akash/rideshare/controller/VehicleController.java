@@ -16,17 +16,18 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1/vehicles")
 @RequiredArgsConstructor
 public class VehicleController {
+
     private final VehicleService vehicleService;
     private final VehicleMapper vehicleMapper;
 
     @PostMapping
     public ResponseEntity<ApiResponse<VehicleResponse>> createVehicle(@Valid @RequestBody CreateVehicleRequest request) {
         Vehicle vehicle = vehicleService.createVehicle(request);
+        VehicleResponse response = vehicleMapper.toVehicleResponse(vehicle);
 
-        VehicleResponse response = vehicleMapper.toVehicleVehicle(vehicle);
         ApiResponse<VehicleResponse> apiResponse = ApiResponse.<VehicleResponse>builder()
                 .success(true)
-                .message("Vehicle registered successfully.")
+                .message("Vehicle and driving license registered successfully.")
                 .data(response)
                 .build();
 
@@ -38,7 +39,8 @@ public class VehicleController {
     @GetMapping("/my")
     public ResponseEntity<ApiResponse<VehicleResponse>> getMyVehicle() {
         Vehicle vehicle = vehicleService.getMyVehicle();
-        VehicleResponse response = vehicleMapper.toVehicleVehicle(vehicle);
+        VehicleResponse response = vehicleMapper.toVehicleResponse(vehicle);
+
         ApiResponse<VehicleResponse> apiResponse = ApiResponse.<VehicleResponse>builder()
                 .success(true)
                 .message("Vehicle fetched successfully.")

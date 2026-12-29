@@ -2,24 +2,23 @@ package com.akash.rideshare.entity;
 
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 public interface ReviewRepository extends JpaRepository<Review, Long> {
 
-    Optional<Review> findByRideId(Long rideId);
+    boolean existsByRideIdAndPassengerId(Long rideId, UUID passengerId);
 
-    @Query(""" 
-           Select AVG(r.rating)
+    @Query("""
+           SELECT AVG(r.rating)
            FROM Review r
-           where r.driver.id= :driverId""")
-
-    Double findAverageRatingByDriverId(UUID driverId);
+           WHERE r.driver.id = :driverId
+    """)
+    Double findAverageRatingByDriverId(@Param("driverId") UUID driverId);
 
     Long countByDriver_Id(UUID driverId);
 
     List<Review> findByDriver_IdOrderByCreatedAtDesc(UUID driverId);
-
 }

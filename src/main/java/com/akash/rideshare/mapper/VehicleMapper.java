@@ -6,12 +6,16 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class VehicleMapper {
-    public VehicleResponse toVehicleVehicle(Vehicle vehicle) {
+    public VehicleResponse toVehicleResponse(Vehicle vehicle) {
         return new VehicleResponse(
                 vehicle.getId(),
                 vehicle.getVehicleNumber(),
                 vehicle.getVehicleModel(),
                 vehicle.getVehicleColor(),
+                vehicle.getTotalSeats(),
+                vehicle.getLicenseNumber(),
+                vehicle.getLicenseDocumentUrl(),
+                vehicle.getVerificationStatus(),
                 vehicle.isActive()
         );
     }

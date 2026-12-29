@@ -4,22 +4,26 @@ import com.akash.rideshare.common.exception.InvalidRideStateException;
 import com.akash.rideshare.common.exception.RideAlreadyActiveException;
 import com.akash.rideshare.common.exception.RideNotFoundException;
 import com.akash.rideshare.common.exception.UserNotFoundException;
-import com.akash.rideshare.dto.BookRideRequest;
+import com.akash.rideshare.dto.BookSeatRequest;
+import com.akash.rideshare.dto.CreateRideRequest;
 import com.akash.rideshare.entity.*;
 import com.akash.rideshare.notification.enums.NotificationType;
 import com.akash.rideshare.notification.service.NotificationService;
-import com.akash.rideshare.service.FareCalculationService;
+import com.akash.rideshare.service.DistanceCalculationService;
 import com.akash.rideshare.service.RideService;
 import com.akash.rideshare.user.entity.User;
 import com.akash.rideshare.user.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.Pageable;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 
@@ -28,178 +32,307 @@ import java.util.List;
 public class RideServiceImpl implements RideService {
 
     private final RideRepository rideRepository;
+    private final RideBookingRepository rideBookingRepository;
+    private final VehicleRepository vehicleRepository;
     private final UserRepository userRepository;
-    private final FareCalculationService fareCalculationService;
     private final DriverLocationRepository driverLocationRepository;
     private final NotificationService notificationService;
+    private final DistanceCalculationService distanceCalculationService;
 
+    @Transactional
     @Override
-    public Ride bookRide(BookRideRequest request) {
+    public Ride createRide(CreateRideRequest request) {
+        User driver = getCurrentUser();
 
-        User passenger = getCurrentUser();
-
-        rideRepository.findByPassengerIdAndRideStatusIn(
-                passenger.getId(),
-                getPassengerActiveStatuses()
-        ).ifPresent(ride -> {
-            throw new RideAlreadyActiveException(
-                    "Passenger already has an active ride."
-            );
-        });
-
-        Ride ride = createRide(request, passenger);
-
-        Ride savedRide = rideRepository.save(ride);
-
-        if(savedRide.getDriver() != null) {
-            notificationService.createNotification(
-                    savedRide.getId(),
-                    NotificationType.RIDE_BOOKED,
-                    "New Ride Booking",
-                    "A passenger has bokked your Ride",
-                    savedRide.getDriver().getId()
-            );
+        if (!driver.isPhoneVerified()) {
+            throw new IllegalStateException("Please verify your phone number before publishing a ride.");
         }
 
-        return savedRide;
+        Vehicle vehicle = vehicleRepository.findByDriverId(driver.getId())
+                .orElseThrow(() -> new InvalidRideStateException("Register your vehicle and driving license before creating a ride."));
+
+        if (!vehicle.isActive()) {
+            throw new InvalidRideStateException("Your vehicle is inactive.");
+        }
+
+        if (request.getAvailableSeats() > vehicle.getTotalSeats()) {
+            throw new InvalidRideStateException("Available seats cannot exceed your vehicle's seat capacity (" + vehicle.getTotalSeats() + ").");
+        }
+
+        double rawDistance = distanceCalculationService.calculateDistance(
+                request.getFromLocation(),
+                request.getToLocation()
+        );
+
+        if (rawDistance < 0.5) {
+            throw new InvalidRideStateException("Origin and destination must be at least 0.5 km apart.");
+        }
+
+        double roundedDistance = Math.round(rawDistance * 10.0) / 10.0;
+
+        Ride ride = new Ride();
+        ride.setDriver(driver);
+        ride.setFromLocation(request.getFromLocation());
+        ride.setToLocation(request.getToLocation());
+        ride.setDistanceKm(roundedDistance);
+        ride.setDepartureDate(request.getDepartureDate());
+        ride.setDepartureTime(request.getDepartureTime());
+        ride.setTotalSeats(request.getAvailableSeats());
+        ride.setAvailableSeats(request.getAvailableSeats());
+        ride.setPricePerSeat(request.getPricePerSeat());
+        ride.setRideStatus(RideStatus.SCHEDULED);
+        ride.setCreatedAt(LocalDateTime.now());
+
+        return rideRepository.save(ride);
     }
 
     @Override
-    public List<Ride> getAvailableRides() {
-        return rideRepository.findByRideStatus(RideStatus.REQUESTED);
+    public Page<Ride> searchRides(String from, String to, LocalDate date, Integer seats, BigDecimal maxPrice, Pageable pageable) {
+        int requestedSeats = (seats == null || seats < 1) ? 1 : seats;
+        return rideRepository.searchScheduledRides(
+                from.trim(),
+                to.trim(),
+                date,
+                requestedSeats,
+                maxPrice,
+                pageable
+        );
     }
 
     @Transactional
     @Override
-    public Ride acceptRide(Long rideId) {
+    public RideBooking bookSeat(Long rideId, BookSeatRequest request) {
+        User passenger = getCurrentUser();
 
-        User driver = getCurrentUser();
+        if (!passenger.isPhoneVerified()) {
+            throw new IllegalStateException("Please verify your phone number before booking a ride.");
+        }
+        Ride ride = getRideById(rideId);
 
-        if(!driver.isOnline()){
-            throw new InvalidRideStateException("Driver must be online to accept a ride.");
+
+
+        if (ride.getDriver().getId().equals(passenger.getId())) {
+            throw new InvalidRideStateException("You cannot book a seat on your own ride.");
         }
 
-        Ride ride = getRideById(rideId);
+        if (ride.getRideStatus() != RideStatus.SCHEDULED) {
+            throw new InvalidRideStateException("Seats can only be booked on SCHEDULED rides.");
+        }
 
-        validateRideStatus(
-                ride,
-                RideStatus.REQUESTED,
-                "Only REQUESTED ride can be accepted."
-        );
+        if (ride.getAvailableSeats() < request.getSeatsBooked()) {
+            throw new InvalidRideStateException("Not enough available seats. Remaining: " + ride.getAvailableSeats());
+        }
 
-        rideRepository.findByDriverIdAndRideStatusIn(
-                driver.getId(),
-                getDriverActiveStatuses()
-        ).ifPresent(existingRide -> {
-            throw new RideAlreadyActiveException(
-                    "Driver already has an active ride."
-            );
-        });
+        rideBookingRepository.findByRideIdAndPassengerId(rideId, passenger.getId())
+                .ifPresent(existing -> {
+                    if (existing.getBookingStatus() == BookingStatus.PENDING || existing.getBookingStatus() == BookingStatus.ACCEPTED) {
+                        throw new RideAlreadyActiveException("You already have an active booking request for this ride.");
+                    }
+                });
 
-        ride.setDriver(driver);
-        ride.setRideStatus(RideStatus.ACCEPTED);
-        ride.setAcceptedAt(LocalDateTime.now());
+        BigDecimal totalPrice = ride.getPricePerSeat().multiply(BigDecimal.valueOf(request.getSeatsBooked()));
 
-        Ride savedRide = rideRepository.save(ride);
+        RideBooking booking = new RideBooking();
+        booking.setRide(ride);
+        booking.setPassenger(passenger);
+        booking.setSeatsBooked(request.getSeatsBooked());
+        booking.setTotalPrice(totalPrice);
+        booking.setBookingStatus(BookingStatus.PENDING);
+        booking.setPaymentStatus(PaymentStatus.PENDING);
+        booking.setBookedAt(LocalDateTime.now());
+
+        RideBooking savedBooking = rideBookingRepository.save(booking);
 
         notificationService.createNotification(
-                savedRide.getId(),
-                NotificationType.RIDE_ACCEPTED,
-                "Ride accepted",
-                "Your ride has been accepted by a driver.",
-                savedRide.getPassenger().getId()
+                ride.getId(),
+                NotificationType.RIDE_BOOKED,
+                "New Seat Request",
+                passenger.getFullName() + " requested " + request.getSeatsBooked() + " seat(s) for your ride.",
+                ride.getDriver().getId()
         );
 
-        return savedRide;
+        return savedBooking;
     }
 
+    @Transactional
     @Override
-    public Ride arriveRide(Long rideId){
+    public RideBooking acceptBooking(Long bookingId) {
         User driver = getCurrentUser();
+        RideBooking booking = getBookingById(bookingId);
+        Ride ride = booking.getRide();
 
-        Ride ride = getRideById(rideId);
+        validateAssignedDriver(ride, driver);
 
-        validateAssignedDriver(ride,driver);
+        if (ride.getRideStatus() != RideStatus.SCHEDULED) {
+            throw new InvalidRideStateException("Cannot accept bookings once the ride has started or ended.");
+        }
 
-        validateRideStatus(ride,RideStatus.ACCEPTED,"Only Accepted ride can be marked as ARRIVED.");
+        if (booking.getBookingStatus() != BookingStatus.PENDING) {
+            throw new InvalidRideStateException("Only PENDING booking requests can be accepted.");
+        }
 
-        ride.setRideStatus(RideStatus.ARRIVED);
-        ride.setArrivedAt(LocalDateTime.now());
+        if (ride.getAvailableSeats() < booking.getSeatsBooked()) {
+            throw new InvalidRideStateException("Not enough seats left on this ride to accept this booking.");
+        }
 
-        Ride savedride = rideRepository.save(ride);
+        ride.setAvailableSeats(ride.getAvailableSeats() - booking.getSeatsBooked());
+        rideRepository.save(ride);
+
+        booking.setBookingStatus(BookingStatus.ACCEPTED);
+        booking.setRespondedAt(LocalDateTime.now());
+        RideBooking savedBooking = rideBookingRepository.save(booking);
+
         notificationService.createNotification(
-                savedride.getId(),
-                NotificationType.DRIVER_ARRIVED,
-                "Driver Arrived",
-                "Your Driver has arrived.",
-                savedride.getPassenger().getId()
+                ride.getId(),
+                NotificationType.RIDE_ACCEPTED,
+                "Seat Request Accepted",
+                "Your request for " + booking.getSeatsBooked() + " seat(s) has been accepted by " + driver.getFullName() + ".",
+                booking.getPassenger().getId()
         );
 
-        return savedride;
-
+        return savedBooking;
     }
 
+    @Transactional
+    @Override
+    public RideBooking rejectBooking(Long bookingId) {
+        User driver = getCurrentUser();
+        RideBooking booking = getBookingById(bookingId);
+        Ride ride = booking.getRide();
+
+        validateAssignedDriver(ride, driver);
+
+        if (booking.getBookingStatus() != BookingStatus.PENDING) {
+            throw new InvalidRideStateException("Only PENDING booking requests can be rejected.");
+        }
+
+        booking.setBookingStatus(BookingStatus.REJECTED);
+        booking.setRespondedAt(LocalDateTime.now());
+        RideBooking savedBooking = rideBookingRepository.save(booking);
+
+        notificationService.createNotification(
+                ride.getId(),
+                NotificationType.RIDE_CANCELLED,
+                "Seat Request Rejected",
+                driver.getFullName() + " declined your seat request.",
+                booking.getPassenger().getId()
+        );
+
+        return savedBooking;
+    }
+
+    @Transactional
+    @Override
+    public RideBooking cancelBooking(Long bookingId) {
+        User passenger = getCurrentUser();
+        RideBooking booking = getBookingById(bookingId);
+        Ride ride = booking.getRide();
+
+        if (!booking.getPassenger().getId().equals(passenger.getId())) {
+            throw new AccessDeniedException("You can only cancel your own booking.");
+        }
+
+        if (ride.getRideStatus() != RideStatus.SCHEDULED) {
+            throw new InvalidRideStateException("Cannot cancel booking after the ride has started.");
+        }
+
+        if (booking.getBookingStatus() != BookingStatus.PENDING && booking.getBookingStatus() != BookingStatus.ACCEPTED) {
+            throw new InvalidRideStateException("This booking cannot be cancelled.");
+        }
+
+        if (booking.getBookingStatus() == BookingStatus.ACCEPTED) {
+            ride.setAvailableSeats(ride.getAvailableSeats() + booking.getSeatsBooked());
+            rideRepository.save(ride);
+        }
+
+        booking.setBookingStatus(BookingStatus.CANCELLED);
+        booking.setCancelledAt(LocalDateTime.now());
+        RideBooking savedBooking = rideBookingRepository.save(booking);
+
+        notificationService.createNotification(
+                ride.getId(),
+                NotificationType.RIDE_CANCELLED,
+                "Seat Booking Cancelled",
+                passenger.getFullName() + " cancelled their booking (" + booking.getSeatsBooked() + " seat(s)).",
+                ride.getDriver().getId()
+        );
+
+        return savedBooking;
+    }
+
+    @Transactional
     @Override
     public Ride startRide(Long rideId) {
-
         User driver = getCurrentUser();
-
         Ride ride = getRideById(rideId);
 
         validateAssignedDriver(ride, driver);
 
-        validateRideStatus(
-                ride,
-                RideStatus.ARRIVED,
-                "Only Arrived ride can be started."
-        );
+        if (ride.getRideStatus() != RideStatus.SCHEDULED) {
+            throw new InvalidRideStateException("Only SCHEDULED rides can be started.");
+        }
+
+        rideRepository.findByDriverIdAndRideStatusIn(driver.getId(), List.of(RideStatus.STARTED))
+                .ifPresent(active -> {
+                    throw new RideAlreadyActiveException("You already have a ride in progress.");
+                });
 
         ride.setRideStatus(RideStatus.STARTED);
         ride.setStartedAt(LocalDateTime.now());
-
         Ride savedRide = rideRepository.save(ride);
 
-        notificationService.createNotification(
-                savedRide.getId(),
-                NotificationType.RIDE_STARTED,
-                "Ride started",
-                "Your ride has started.",
-                savedRide.getPassenger().getId()
-        );
+        List<RideBooking> bookings = rideBookingRepository.findByRideIdOrderByBookedAtDesc(rideId);
+        for (RideBooking booking : bookings) {
+            if (booking.getBookingStatus() == BookingStatus.PENDING) {
+                booking.setBookingStatus(BookingStatus.REJECTED);
+                booking.setRespondedAt(LocalDateTime.now());
+                rideBookingRepository.save(booking);
+            } else if (booking.getBookingStatus() == BookingStatus.ACCEPTED) {
+                notificationService.createNotification(
+                        savedRide.getId(),
+                        NotificationType.RIDE_STARTED,
+                        "Ride Started",
+                        "Your ride from " + ride.getFromLocation().getAddress() + " has started.",
+                        booking.getPassenger().getId()
+                );
+            }
+        }
 
         return savedRide;
     }
 
+    @Transactional
     @Override
     public Ride completeRide(Long rideId) {
-
         User driver = getCurrentUser();
-
         Ride ride = getRideById(rideId);
 
         validateAssignedDriver(ride, driver);
 
-        validateRideStatus(
-                ride,
-                RideStatus.STARTED,
-                "Only STARTED ride can be completed."
-        );
+        if (ride.getRideStatus() != RideStatus.STARTED) {
+            throw new InvalidRideStateException("Only STARTED rides can be completed.");
+        }
 
         ride.setRideStatus(RideStatus.COMPLETED);
         ride.setCompletedAt(LocalDateTime.now());
-
-        BigDecimal fare = fareCalculationService.calculateFare(ride);
-        ride.setFare(fare);
-        ride.setPaymentStatus(PaymentStatus.COMPLETED);
-
         Ride savedRide = rideRepository.save(ride);
-        notificationService.createNotification(
-                savedRide.getId(),
-                NotificationType.RIDE_COMPLETED,
-                "Ride completed",
-                "Your ride has completed.",
-                savedRide.getPassenger().getId()
+
+        List<RideBooking> acceptedBookings = rideBookingRepository.findByRideIdAndBookingStatusIn(
+                rideId, List.of(BookingStatus.ACCEPTED)
         );
+
+        for (RideBooking booking : acceptedBookings) {
+            booking.setPaymentStatus(PaymentStatus.COMPLETED);
+            rideBookingRepository.save(booking);
+
+            notificationService.createNotification(
+                    savedRide.getId(),
+                    NotificationType.RIDE_COMPLETED,
+                    "Ride Completed",
+                    "Your ride to " + ride.getToLocation().getAddress() + " is complete. Rate your driver!",
+                    booking.getPassenger().getId()
+            );
+        }
 
         return savedRide;
     }
@@ -207,45 +340,34 @@ public class RideServiceImpl implements RideService {
     @Transactional
     @Override
     public Ride cancelRide(Long rideId) {
-
-        User currentUser = getCurrentUser();
-
+        User driver = getCurrentUser();
         Ride ride = getRideById(rideId);
 
-        validatePassengerOrDriver(ride, currentUser);
+        validateAssignedDriver(ride, driver);
 
-        if (ride.getRideStatus() != RideStatus.REQUESTED
-                && ride.getRideStatus() != RideStatus.ACCEPTED) {
-
-            throw new InvalidRideStateException(
-                    "Only REQUESTED or ACCEPTED ride can be cancelled."
-            );
+        if (ride.getRideStatus() != RideStatus.SCHEDULED) {
+            throw new InvalidRideStateException("Only SCHEDULED rides can be cancelled.");
         }
-
-        boolean cancelledByPassenger =
-                ride.getPassenger().getId().equals(currentUser.getId());
-
-        User notificationRecipient = cancelledByPassenger
-                ? ride.getDriver()
-                : ride.getPassenger();
 
         ride.setRideStatus(RideStatus.CANCELLED);
         ride.setCancelledAt(LocalDateTime.now());
-
         Ride savedRide = rideRepository.save(ride);
 
-        if (notificationRecipient != null) {
+        List<RideBooking> activeBookings = rideBookingRepository.findByRideIdAndBookingStatusIn(
+                rideId, List.of(BookingStatus.PENDING, BookingStatus.ACCEPTED)
+        );
 
-            String message = cancelledByPassenger
-                    ? "The passenger has cancelled the ride."
-                    : "The driver has cancelled the ride.";
+        for (RideBooking booking : activeBookings) {
+            booking.setBookingStatus(BookingStatus.CANCELLED);
+            booking.setCancelledAt(LocalDateTime.now());
+            rideBookingRepository.save(booking);
 
             notificationService.createNotification(
                     savedRide.getId(),
                     NotificationType.RIDE_CANCELLED,
-                    "Ride Cancelled",
-                    message,
-                    notificationRecipient.getId()
+                    "Ride Cancelled by Driver",
+                    "The ride from " + ride.getFromLocation().getAddress() + " to " + ride.getToLocation().getAddress() + " was cancelled.",
+                    booking.getPassenger().getId()
             );
         }
 
@@ -253,127 +375,61 @@ public class RideServiceImpl implements RideService {
     }
 
     @Override
-    public List<Ride> getMyRides() {
-        User passenger = getCurrentUser();
-
-        return rideRepository.findByPassengerId(passenger.getId());
+    public List<Ride> getMyCreatedRides() {
+        User driver = getCurrentUser();
+        return rideRepository.findByDriverIdOrderByDepartureDateDescDepartureTimeDesc(driver.getId());
     }
 
     @Override
-    public List<Ride> getMyAssignedRides() {
-        User driver = getCurrentUser();
+    public List<RideBooking> getMyBookings() {
+        User passenger = getCurrentUser();
+        return rideBookingRepository.findByPassengerIdOrderByBookedAtDesc(passenger.getId());
+    }
 
-        return rideRepository.findByDriverId(driver.getId());
+    @Override
+    public List<RideBooking> getRideBookings(Long rideId) {
+        User driver = getCurrentUser();
+        Ride ride = getRideById(rideId);
+        validateAssignedDriver(ride, driver);
+        return rideBookingRepository.findByRideIdOrderByBookedAtDesc(rideId);
     }
 
     @Override
     public DriverLocation getDriverLocation(Long rideId) {
         User passenger = getCurrentUser();
-
         Ride ride = getRideById(rideId);
 
-        if(!ride.getPassenger().getId().equals(passenger.getId())){
-            throw new AccessDeniedException("You are not allowed to access this ride.");
+        boolean isAcceptedPassenger = rideBookingRepository.existsByRideIdAndPassengerIdAndBookingStatus(
+                rideId, passenger.getId(), BookingStatus.ACCEPTED
+        );
+
+        if (!isAcceptedPassenger) {
+            throw new AccessDeniedException("Only passengers with an accepted booking can track this ride.");
         }
 
-        if(ride.getDriver()==null){
-            throw new InvalidRideStateException("No driver has been assigned to this ride.");
-        }
-
-        return driverLocationRepository
-                .findByDriverId(ride.getDriver().getId())
+        return driverLocationRepository.findByDriverId(ride.getDriver().getId())
                 .orElseThrow(() -> new InvalidRideStateException("Driver location not available."));
     }
 
     private Ride getRideById(Long rideId) {
-
         return rideRepository.findById(rideId)
-                .orElseThrow(() ->
-                        new RideNotFoundException("Ride not found"));
+                .orElseThrow(() -> new RideNotFoundException("Ride not found"));
+    }
+
+    private RideBooking getBookingById(Long bookingId) {
+        return rideBookingRepository.findById(bookingId)
+                .orElseThrow(() -> new RideNotFoundException("Booking not found"));
     }
 
     private User getCurrentUser() {
-
-        Authentication authentication = SecurityContextHolder
-                .getContext()
-                .getAuthentication();
-
-        String email = authentication.getName();
-
-        return userRepository.findByEmail(email)
-                .orElseThrow(() ->
-                        new UserNotFoundException("User not found"));
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        return userRepository.findByEmail(authentication.getName())
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
     }
 
     private void validateAssignedDriver(Ride ride, User driver) {
-
-        if (ride.getDriver() == null ||
-                !ride.getDriver().getId().equals(driver.getId())) {
-
-            throw new AccessDeniedException(
-                    "You are not assigned to this ride."
-            );
+        if (!ride.getDriver().getId().equals(driver.getId())) {
+            throw new AccessDeniedException("You are not the owner of this ride.");
         }
-    }
-
-    private void validatePassengerOrDriver(Ride ride, User currentUser) {
-
-        boolean isPassenger =
-                ride.getPassenger().getId().equals(currentUser.getId());
-
-        boolean isDriver =
-                ride.getDriver() != null &&
-                        ride.getDriver().getId().equals(currentUser.getId());
-
-        if (!isPassenger && !isDriver) {
-            throw new AccessDeniedException(
-                    "You are not allowed to cancel this ride."
-            );
-        }
-    }
-
-    private void validateRideStatus(
-            Ride ride,
-            RideStatus expectedRideStatus,
-            String message) {
-
-        if (ride.getRideStatus() != expectedRideStatus) {
-            throw new InvalidRideStateException(message);
-        }
-    }
-
-    private List<RideStatus> getPassengerActiveStatuses() {
-
-        return List.of(
-                RideStatus.REQUESTED,
-                RideStatus.ACCEPTED,
-                RideStatus.ARRIVED,
-                RideStatus.STARTED
-        );
-    }
-
-    private List<RideStatus> getDriverActiveStatuses() {
-
-        return List.of(
-                RideStatus.ACCEPTED,
-                RideStatus.ARRIVED,
-                RideStatus.STARTED
-        );
-    }
-
-    private Ride createRide(BookRideRequest request, User passenger) {
-
-        Ride ride = new Ride();
-
-        ride.setPassenger(passenger);
-        ride.setDriver(null);
-        ride.setPickupLocation(request.getPickupLocation());
-        ride.setDropLocation(request.getDropLocation());
-        ride.setRideStatus(RideStatus.REQUESTED);
-        ride.setPaymentStatus(PaymentStatus.PENDING);
-        ride.setFare(null);
-        ride.setBookedAt(LocalDateTime.now());
-
-        return ride;
     }
 }

@@ -20,7 +20,7 @@ public class ReviewController {
     private final ReviewService reviewService;
     private final ReviewMapper reviewMapper;
 
-    @PostMapping("/{rideId}/review")
+    @PostMapping("/{rideId}/rides")
     public ResponseEntity<ApiResponse<ReviewResponse>> submitReview(@PathVariable Long rideId, @Valid @RequestBody SubmitReviewRequest request ) {
 
         Review review = reviewService.submitReview(rideId, request);

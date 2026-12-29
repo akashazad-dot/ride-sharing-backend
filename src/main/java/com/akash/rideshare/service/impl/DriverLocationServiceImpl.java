@@ -14,21 +14,22 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 @Service
 @RequiredArgsConstructor
 public class DriverLocationServiceImpl implements DriverLocationService {
+
     private final DriverLocationRepository driverLocationRepository;
     private final UserRepository userRepository;
     private final RideRepository rideRepository;
     private final LocationPublisher locationPublisher;
 
-
     @Override
     public DriverLocation updateLocation(double latitude, double longitude) {
         User driver = getCurrentUser();
 
-        if(!driver.getRole().name().equals("DRIVER")){
+        if (!driver.getRole().name().equals("DRIVER")) {
             throw new AccessDeniedException("Only driver can update location");
         }
 
@@ -44,11 +45,7 @@ public class DriverLocationServiceImpl implements DriverLocationService {
 
         rideRepository.findByDriverIdAndRideStatusIn(
                 driver.getId(),
-                java.util.List.of(
-                        RideStatus.ACCEPTED,
-                        RideStatus.ARRIVED,
-                        RideStatus.STARTED
-                )
+                List.of(RideStatus.SCHEDULED, RideStatus.STARTED)
         ).ifPresent(ride -> {
             LocationEvent event = new LocationEvent(
                     ride.getId(),
@@ -65,19 +62,18 @@ public class DriverLocationServiceImpl implements DriverLocationService {
     @Override
     public DriverLocation getCurrentLocation() {
         User driver = getCurrentUser();
-        if(!driver.getRole().name().equals("DRIVER")){
+        if (!driver.getRole().name().equals("DRIVER")) {
             throw new AccessDeniedException("Only driver can access location");
         }
 
-        return  driverLocationRepository.findByDriverId(driver.getId())
-                .orElseThrow(()-> new UserNotFoundException("Driver location not found"));
+        return driverLocationRepository.findByDriverId(driver.getId())
+                .orElseThrow(() -> new UserNotFoundException("Driver location not found"));
     }
 
     public User getCurrentUser() {
-            Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-
-            String email = authentication.getName();
-            return userRepository.findByEmail(email)
-                    .orElseThrow(() -> new UserNotFoundException("User not found"));
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String email = authentication.getName();
+        return userRepository.findByEmail(email)
+                .orElseThrow(() -> new UserNotFoundException("User not found"));
     }
 }

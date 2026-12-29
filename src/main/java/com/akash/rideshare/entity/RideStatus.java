@@ -1,11 +1,9 @@
 package com.akash.rideshare.entity;
 
 public enum RideStatus {
-    REQUESTED,
-    ACCEPTED,
-    ARRIVED,
+    SCHEDULED,
     STARTED,
     COMPLETED,
     CANCELLED,
-    EXPIRED,
+
 }

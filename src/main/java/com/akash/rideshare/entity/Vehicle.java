@@ -31,5 +31,17 @@ public class Vehicle {
     private String vehicleColor;
 
     @Column(nullable = false)
+    private Integer totalSeats;
+
+    @Column(nullable = false,unique = true)
+    private String licenseNumber;
+
+    private String licenseDocumentUrl;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false)
+    private VerificationStatus verificationStatus = VerificationStatus.PENDING;
+
+    @Column(nullable = false)
     private boolean active;
 }

@@ -2,6 +2,7 @@ package com.akash.rideshare.controller;
 
 import com.akash.rideshare.common.dto.ApiResponse;
 import com.akash.rideshare.dto.response.DriverDashboardResponse;
+import com.akash.rideshare.dto.response.DriverProfileResponse;
 import com.akash.rideshare.dto.response.DriverRatingResponse;
 import com.akash.rideshare.dto.response.ReviewResponse;
 import com.akash.rideshare.service.DriverService;
@@ -84,4 +85,16 @@ public class DriverController {
         return ResponseEntity.ok(apiResponse);
     }
 
+    @GetMapping("/{driverId}/profile")
+    public ResponseEntity<ApiResponse<DriverProfileResponse>> getDriverProfile(@PathVariable UUID driverId) {
+        DriverProfileResponse response = driverService.getDriverProfile(driverId);
+
+        ApiResponse<DriverProfileResponse> apiResponse = ApiResponse.<DriverProfileResponse>builder()
+                .success(true)
+                .message("Driver profile fetched successfully.")
+                .data(response)
+                .build();
+
+        return ResponseEntity.ok(apiResponse);
+    }
 }
